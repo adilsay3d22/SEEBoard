@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>SEEBoard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Instrument+Serif:ital@0;1&family=Noto+Sans+Bengali:wght@400;500;600&family=Noto+Serif+Bengali:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app" id="app">
+
+  <!-- ===== sidebar: lessons + tools ===== -->
+  <aside class="side" id="side" aria-label="Lessons and tools">
+    <div class="side-top">
+      <div class="brand"><i></i>SEEBoard</div>
+      <button class="icon-btn" id="collapse" data-i="panel" title="Close sidebar" aria-label="Close sidebar"></button>
+    </div>
+    <nav class="side-nav">
+      <button class="nav primary" id="newLesson" data-i="pen">New board<kbd>/</kbd></button>
+      <button class="nav" id="exploreBtn" data-i="compass">Explore topics</button>
+      <button class="nav" id="searchBtn" data-i="search">Search boards</button>
+      <input class="search" id="searchInput" placeholder="Search your boards" aria-label="Search boards" hidden>
+    </nav>
+    <div class="side-scroll">
+      <div class="group" id="savedGroup" hidden><div class="group-title">Saved</div><div id="savedList"></div></div>
+      <div class="group" id="pinnedGroup"><div class="group-title">Pinned</div><div id="pinnedList"></div></div>
+      <div class="group"><div class="group-title">Your boards</div><div id="recentList"></div></div>
+    </div>
+    <div class="side-bottom">
+      <button class="nav" id="settingsBtn" data-i="gear">Settings</button>
+    </div>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+
+  <!-- ===== the board ===== -->
+  <main class="main" id="main">
+    <svg id="board" aria-label="Whiteboard">
+      <defs>
+        <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="14" cy="14" r=".9" fill="rgba(255,255,255,.075)"/></pattern>
+        <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+          <feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+      </defs>
+      <rect x="-20000" y="-20000" width="40000" height="40000" fill="url(#grid)"/>
+      <!-- home screen: a circle, seen from the side, is a wave -->
+      <g id="hero">
+        <g id="sWave">
+        <line id="hAxis" class="faint" stroke-width="1"/>
+        <circle id="hCircle" class="ink" fill="none" stroke-width="1.5" stroke-linecap="round"/>
+        <circle id="hCenter" class="f-ink" r="3"/>
+        <circle id="hDisc" class="grab"/>
+        <g id="hDyn" opacity="0">
+          <path id="hArc" class="coral" fill="none" stroke-width="1.4" opacity=".75"/>
+          <line id="hRadius" class="iris" stroke-width="1.5" opacity=".75"/>
+          <line id="hDrop" class="coral" stroke-width="2"/>
+          <line id="hLink" stroke="rgba(237,237,239,.32)" stroke-width="1" stroke-dasharray="3 6"/>
+          <path id="hWave" class="iris" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <line id="hMark" class="coral" stroke-width="2"/>
+          <circle id="hHead" class="f-iris" r="5" filter="url(#glow)"/>
+          <circle id="hRing" fill="none" stroke="#EDEDEF" stroke-width="1"/>
+          <circle id="hPoint" class="f-ink" r="5.5" filter="url(#glow)"/>
+          <circle id="hGrab" class="grab" r="26"/>
+        </g>
+        </g>
+        <g id="sAlt"></g>
+        <text id="hHint" class="hint" text-anchor="middle" opacity="0">drag the white point</text>
+      </g>
+      <g id="frames"></g>
+    </svg>
+    <div class="vignette"></div>
+    <div class="home-brand" aria-hidden="true"><div class="hb-name"><i></i>SEEBoard</div><div class="hb-tag">Ask anything. Watch it drawn and explained.</div></div>
+
+    <header class="top">
+      <button class="icon-btn" id="expand" data-i="panel" title="Open sidebar" aria-label="Open sidebar"></button>
+      <div class="brand top-brand"><i></i>SEEBoard</div>
+      <div class="title" id="title"></div>
+      <div class="vars" id="vars" hidden></div>
+      <button class="motion" id="docBtn" hidden>Read the document</button>
+      <button class="user" id="userBtn" aria-label="Your account"><span class="plan" id="planTag"></span><span class="avatar" id="userAvatar">Y</span><span id="userName" hidden>You</span></button>
+    </header>
+
+    <div class="caption" id="heroCap"><div class="serif" id="heroText"></div><div class="readout" id="readout" style="opacity:0"></div></div>
+    <div class="caption" id="cap" hidden>
+      <div class="status" id="status" hidden><span class="spark"></span><span id="statusText"></span></div>
+      <div class="think" id="think"></div>
+      <div class="serif sm" id="capText"></div>
+      <div class="next" id="nextBar" hidden>
+        <span class="next-q">What next?</span>
+        <button type="button" data-next="Explain that again more simply, as if I'm new to this topic.">Simpler</button>
+        <button type="button" data-next="Go one level deeper: what is really going on underneath?">Go deeper</button>
+        <button type="button" data-next="Show me a worked example of this, step by step.">Show an example</button>
+        <button type="button" data-next="Where is this used in real life? Show one real example.">Where is it used?</button>
+        <button type="button" data-act="new">New question</button>
+      </div>
+    </div>
+
+    <!-- draw your question: a sketch pad over the board -->
+    <canvas class="sketch" id="sketch" hidden></canvas>
+    <div class="sketch-bar" id="sketchBar" hidden><span>Draw your question: a graph, a circuit, a diagram. Then say what you want to know.</span><button type="button" class="ghost sm" id="sketchClear">Clear</button><button type="button" class="ghost sm" id="sketchCancel">Cancel</button></div>
+
+    <div class="player" id="player">
+      <div class="ctrls">
+        <button id="prev" aria-label="Previous step"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M4.5 3.5v9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M13 3.6 6.6 8l6.4 4.4z" fill="currentColor"/></svg></button>
+        <button id="play" aria-label="Play or pause"></button>
+        <button id="next" aria-label="Next step"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M11.5 3.5v9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M3 3.6 9.4 8 3 12.4z" fill="currentColor"/></svg></button>
+      </div>
+      <div class="dots" id="dots"></div>
+      <div class="ctrls">
+        <button id="overviewBtn" aria-label="See the whole lesson" title="See the whole lesson (O)" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="6" height="12" rx="1.2"/><rect x="9" y="6" width="6" height="12" rx="1.2"/><rect x="15.5" y="6" width="6" height="12" rx="1.2"/></svg></button>
+        <button id="markBtn" aria-label="Mark a doubt" title="Circle what you don't understand (M)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+        <button id="speedBtn" aria-label="Playback speed" title="Playback speed">1×</button>
+        <button id="cc" class="on" aria-label="Captions">CC</button>
+        <button id="voice" aria-label="Voice narration"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M2.5 6h2.4L8.8 3v10L4.9 10H2.5z" fill="currentColor"/><path d="M11.3 5.4a3.6 3.6 0 0 1 0 5.2" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg></button>
+      </div>
+      <div class="ctrls">
+        <button id="presentBtn" aria-label="Presentation mode" title="Presentation mode (F)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+        <button class="pill stop" id="stopBtn" hidden title="Stop writing this lesson (Esc)">Stop</button>
+        <button class="pill" id="saveBtn" title="Keep this lesson exactly as shown: it replays without the AI, and asking the same question again opens it">Save</button>
+        <button class="pill" id="quizBtn" title="A short quiz on what this lesson covered">Quiz me</button>
+        <button class="pill" id="askOpen" title="Ask a follow-up (/)">Ask</button>
+      </div>
+    </div>
+
+
+    <div class="dock" id="dock">
+      <form class="bar" id="bar">
+        <button type="button" class="attach" id="attachBtn" title="Add a document or photo" aria-label="Add a document or photo" aria-haspopup="menu"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m20.5 11.5-8.6 8.6a5.3 5.3 0 0 1-7.5-7.5l8.6-8.6a3.5 3.5 0 0 1 5 5l-8.6 8.6a1.8 1.8 0 0 1-2.5-2.5l7.9-7.9"/></svg></button>
+        <button type="button" class="attach" id="sketchBtn" title="Draw your question" aria-label="Draw your question"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17c3-4 5-9 8-9s1 8 4 8 3-5 6-7"/><path d="M3 21h18"/></svg></button>
+        <button type="button" class="attach" id="micBtn" title="Ask by voice" aria-label="Ask by voice"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+        <input id="q" autocomplete="off" spellcheck="false" placeholder="What do you want to understand?" aria-label="Ask a question">
+        <button class="send" aria-label="Ask"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M8 13V3.5M3.8 7.4 8 3.2l4.2 4.2" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      </form>
+      <input type="file" id="fileIn" accept=".pdf,image/*,.docx,.doc,.pptx,.ppt,.odt,.odp" hidden>
+      <input type="file" id="readIn" accept=".pdf,image/*,.docx,.doc,.pptx,.ppt,.odt,.odp" hidden>
+      <input type="file" id="photoIn" accept="image/*" capture="environment" hidden>
+      <div class="chips" id="chips">
+        <button type="button">What is a derivative?</button>
+        <button type="button">Why is the area of a circle πr²?</button>
+        <button type="button">What caused World War I?</button>
+      </div>
+    </div>
+    <!-- ===== the reader: an uploaded document; mark what's unclear and it's taught on the page ===== -->
+    <section class="reader" id="reader" hidden aria-label="Document reader">
+      <div class="reader-bar">
+        <button class="icon-btn" id="readerClose" aria-label="Close the document">✕</button>
+        <div class="reader-title" id="readerTitle"></div>
+        <span class="reader-page" id="readerPage"></span>
+        <button class="ghost sm" id="readerMark" title="Draw on the page around what you don't understand">Mark a doubt</button>
+        <button class="ghost sm" id="readerCourse" title="Teach me this whole document, section by section">Teach me all of it</button>
+      </div>
+      <div class="pages" id="pages"></div>
+      <!-- the tutor: explains a marked doubt on the page, then the overlay goes -->
+      <div class="tutor" id="tutor" hidden>
+        <div class="serif sm tutor-cap" id="tutCap"></div>
+        <div class="tutor-row">
+          <button id="tutPrev" aria-label="Previous step"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M4.5 3.5v9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M13 3.6 6.6 8l6.4 4.4z" fill="currentColor"/></svg></button>
+          <button id="tutPlay" aria-label="Play or pause"></button>
+          <button id="tutNext" aria-label="Next step"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M11.5 3.5v9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M3 3.6 9.4 8 3 12.4z" fill="currentColor"/></svg></button>
+          <span class="dots" id="tutDots"></span>
+          <form class="tutor-ask" id="tutAskForm"><input id="tutAsk" autocomplete="off" placeholder="Still confused? Ask more…" aria-label="Ask a follow-up about this doubt"></form>
+          <button class="btn-primary sm" id="tutDone">Got it</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<dialog class="modal" id="account">
+  <div class="modal-card">
+    <div class="modal-head"><h2>Your account</h2><button class="icon-btn" id="accClose" aria-label="Close">✕</button></div>
+    <p class="note" id="accNote"></p>
+    <div id="accIn" class="acc" hidden>
+      <div class="who"><span class="avatar big" id="accPic"></span><div><b id="accName"></b><small id="accEmail"></small></div></div>
+      <small class="muted">Your lessons and documents are saved to this account and open on any device.</small>
+      <div class="modal-foot"><button class="ghost" id="accSettings">Settings</button><span class="status-line"></span><button class="ghost" id="signOut">Sign out</button></div>
+    </div>
+    <div id="accOut" class="acc" hidden>
+      <small class="muted">Sign in to start learning. Your lessons follow you to any device.</small>
+      <div id="gsiBtn"></div>
+      <small class="muted" id="gsiNote">Google sign-in isn't set up on this server yet (GOOGLE_CLIENT_ID).</small>
+      <button class="ghost" id="devSignIn" hidden>Dev sign-in (local testing only)</button>
+    </div>
+  </div>
+</dialog>
+
+<div class="menu" id="menu" hidden></div>
+
+<form class="ask" id="ask">
+  <span class="lbl2" id="askLbl"></span><span class="sep2">·</span>
+  <input id="askInput" autocomplete="off" placeholder="Ask about this…" aria-label="Your question">
+  <button type="button" class="pinbtn" id="askPin" hidden title="Pin this doubt and ask later" aria-label="Pin this doubt for later"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5M9 3h6l-1 6 3 3v2H7v-2l3-3z"/></svg></button>
+  <button class="send sm" aria-label="Ask"><svg width="14" height="14" viewBox="0 0 16 16"><path d="M8 13V3.5M3.8 7.4 8 3.2l4.2 4.2" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+</form>
+<div class="toast" id="toast" role="status"></div>
+
+<!-- ===== settings: bring your own Anthropic API key ===== -->
+<dialog class="modal" id="settings">
+  <form method="dialog" class="modal-card">
+    <div class="modal-head"><h2>Settings</h2><button class="icon-btn" value="close" aria-label="Close">✕</button></div>
+    <p class="note" id="settingsNote"></p>
+    <label class="field"><span>API key · Anthropic (sk-ant-…), Groq (gsk_…) or Google Gemini (AIza… / AQ.…)</span>
+      <span class="keyrow">
+        <input id="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key">
+        <button type="button" class="ghost" id="showKey">Show</button>
+      </span>
+      <small>Saved only in this browser and sent straight to the provider, never to us. Don't save it on a shared computer.</small>
+    </label>
+    <label class="field"><span>Model</span><select id="model"></select></label>
+    <label class="switch"><input type="checkbox" id="voiceToggle"><span>Voice narration (uses your browser's built-in voice)</span></label>
+    <label class="field"><span>Teaching language</span><select id="langSel"><option value="en">English</option><option value="bn">বাংলা (Bangla)</option></select></label>
+    <label class="switch"><input type="checkbox" id="checkToggle"><span>Check maths with real calculations (Claude runs the numbers first; a little slower)</span></label>
+    <div class="modal-foot">
+      <span class="status-line" id="keyStatus"></span>
+      <button type="button" class="ghost" id="testKey">Test key</button>
+      <button class="btn-primary" value="done">Done</button>
+    </div>
+    <div class="danger-zone"><button type="button" class="link-danger" id="clearAll">Delete all lessons</button></div>
+  </form>
+</dialog>
+
+<dialog class="modal" id="explore">
+  <div class="modal-card wide">
+    <div class="modal-head"><h2>Explore topics</h2><button class="icon-btn" id="exploreClose" aria-label="Close">✕</button></div>
+    <div class="topics" id="topics"></div>
+  </div>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mathjs@15.3.0/lib/browser/math.js"></script>
+<script src="board.js"></script>
+<script src="ai.js"></script>
+<script src="showcase/showcase.js"></script>
+<script src="showcase/dna-replication.js"></script>
+<script src="showcase/two-sum.js"></script>
+<script src="showcase/sky-blue.js"></script>
+<script src="showcase/circle-area.js"></script>
+<script src="showcase/derivative.js"></script>
+<script src="showcase/world-war-one.js"></script>
+<script src="showcase/ice-floats.js"></script>
+<script src="showcase/seasons.js"></script>
+<script src="showcase/heart.js"></script>
+<script src="showcase/sine-cosine.js"></script>
+<script src="showcase/neural-network.js"></script>
+<script src="showcase/recursion.js"></script>
+<script src="showcase/language-movement.js"></script>
+<script src="showcase/circuit.js"></script>
+<script src="showcase/moon-orbit.js"></script>
+<script src="showcase/generator.js"></script>
+<script src="showcase/chemical-bonds.js"></script>
+<script src="showcase/battery.js"></script>
+<script src="showcase/photosynthesis.js"></script>
+<script src="showcase/nerve-signal.js"></script>
+<script src="showcase/mitosis.js"></script>
+<script src="showcase/pythagoras.js"></script>
+<script src="showcase/integration.js"></script>
+<script src="showcase/monty-hall.js"></script>
+<script src="showcase/sorting.js"></script>
+<script src="showcase/internet.js"></script>
+<script src="showcase/supply-demand.js"></script>
+<script src="showcase/compound-interest.js"></script>
+<script src="showcase/monsoon-floods.js"></script>
+<script src="showcase/audio.js"></script>
+<script src="similar.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

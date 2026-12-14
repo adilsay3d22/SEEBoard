@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Whiteboard — UI demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<style>
+  @property --a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+  :root {
+    --bg: #0A0A0C; --ink: #EDEDEF; --dim: #8A8A93; --hair: rgba(255,255,255,.08);
+    --iris: #7B8CFF; --coral: #FF7A5C; --mint: #5FE3B5;
+    --ease: cubic-bezier(.2,.8,.2,1);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--ink);
+    font: 14px/1.4 "Instrument Sans",system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  button { font: inherit; color: inherit; }
+
+  #board { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #board.grabbing, #board.grabbing * { cursor: grabbing !important; }
+  .vignette { position: fixed; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse 75% 65% at 50% 38%, transparent 35%, rgba(0,0,0,.65) 100%); }
+
+  /* svg ink */
+  .ink { stroke: rgba(237,237,239,.85); } .faint { stroke: rgba(255,255,255,.14); }
+  .iris { stroke: var(--iris); } .coral { stroke: var(--coral); } .mint { stroke: var(--mint); }
+  .f-ink { fill: var(--ink); } .f-iris { fill: var(--iris); } .f-coral { fill: var(--coral); } .f-mint { fill: var(--mint); }
+  .lbl  { font: italic 19px "Instrument Serif", Georgia, serif; }
+  .tick { font: italic 15px "Instrument Serif", Georgia, serif; fill: var(--dim); }
+  .hint { font: 12px "Instrument Sans",sans-serif; fill: var(--dim); letter-spacing: .02em; }
+  .num  { font: 500 12px "Instrument Sans",sans-serif; font-variant-numeric: tabular-nums; }
+  .grab { fill: transparent; cursor: grab; }
+  .hit  { fill: none; stroke: transparent; stroke-width: 22; pointer-events: stroke; cursor: pointer; }
+  #lesson .obj { transition: opacity .3s var(--ease); }
+  #lesson.dim .obj { opacity: .18; }
+  #lesson.dim .obj.sel { opacity: 1; filter: url(#glow); }
+
+  /* header */
+  header { position: fixed; inset: 0 0 auto; display: flex; align-items: center; gap: 18px; padding: 18px 24px; z-index: 5; }
+  .logo { display: flex; align-items: center; gap: 9px; background: none; border: 0; cursor: pointer; font-weight: 600; letter-spacing: -.01em; }
+  .logo i { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--ink);
+    background: linear-gradient(90deg, var(--ink) 50%, transparent 50%); }
+  .title { color: var(--dim); opacity: 0; transform: translateY(-4px); transition: all .5s var(--ease);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .title.show { opacity: 1; transform: none; }
+  .title b { color: var(--ink); font-weight: 500; }
+  .tag { font-size: 11px; border: 1px solid var(--hair); padding: 2px 8px; border-radius: 99px; margin-left: 10px; }
+  .right { margin-left: auto; display: flex; gap: 18px; align-items: center; color: var(--dim); white-space: nowrap; }
+  kbd { font: 11px "Instrument Sans",sans-serif; border: 1px solid var(--hair); border-radius: 5px; padding: 1px 6px; }
+  .right a { color: var(--dim); text-decoration: none; transition: color .2s; } .right a:hover { color: var(--ink); }
+  .motion { background: none; border: 1px solid var(--hair); color: var(--dim); border-radius: 99px; padding: 3px 11px; font-size: 12px; cursor: pointer; }
+  .motion:hover { color: var(--ink); }
+
+  /* captions */
+  .caption { position: fixed; left: 50%; transform: translateX(-50%); width: min(720px, 90vw);
+    text-align: center; pointer-events: none; transition: opacity .6s var(--ease); z-index: 2; }
+  .serif { font-family: "Instrument Serif", Georgia, serif; font-size: clamp(24px, 3vw, 32px); line-height: 1.25; }
+  .serif.sm { font-size: clamp(19px, 2.2vw, 24px); }
+  .readout { margin-top: 12px; color: var(--dim); font-size: 13px; font-variant-numeric: tabular-nums; white-space: pre; transition: opacity .5s; }
+  .w { color: rgba(237,237,239,.26); transition: color .3s var(--ease); } .w.lit { color: var(--ink); }
+  #lessonCap.off { opacity: 0 !important; }
+
+  /* prompt dock */
+  .dock { position: fixed; left: 50%; bottom: 56px; width: min(640px, 92vw); z-index: 6;
+    transform: translate(-50%, 28px); opacity: 0; transition: transform .8s var(--ease), opacity .8s var(--ease); }
+  .dock.show { transform: translate(-50%, 0); opacity: 1; }
+  .bar { position: relative; display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 10px 0 22px;
+    border-radius: 99px; background: rgba(255,255,255,.045); border: 1px solid var(--hair);
+    backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); transition: border-color .25s; }
+  .bar:focus-within { border-color: rgba(255,255,255,.2); }
+  .bar input, .ask input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--ink); font: 15px "Instrument Sans",sans-serif; }
+  .bar input::placeholder, .ask input::placeholder { color: var(--dim); }
+  .send { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--ink); color: var(--bg);
+    display: grid; place-items: center; cursor: pointer; transition: transform .18s var(--ease); }
+  .send:hover { transform: scale(1.07); }
+  .send.sm { width: 28px; height: 28px; }
+  .bar.busy::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1.5px;
+    background: conic-gradient(from var(--a), transparent 0 62%, var(--iris) 82%, var(--mint) 90%, transparent 100%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor; mask-composite: exclude; animation: spin 1s linear infinite; }
+  @keyframes spin { to { --a: 360deg; } }
+  .chips { position: absolute; top: calc(100% + 12px); left: 0; right: 0; display: flex; justify-content: center;
+    flex-wrap: wrap; gap: 4px; transition: opacity .4s var(--ease); }
+  .chips.gone { opacity: 0; pointer-events: none; }
+  .chips button { background: none; border: 0; color: var(--dim); font-size: 13px; padding: 5px 11px; border-radius: 99px;
+    cursor: pointer; transition: color .2s, background .2s; }
+  .chips button:hover { color: var(--ink); background: rgba(255,255,255,.06); }
+
+  /* player */
+  .player { position: fixed; left: 50%; bottom: 128px; transform: translateX(-50%); z-index: 6;
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    opacity: 0; pointer-events: none; transition: opacity .45s var(--ease); }
+  .player.show { opacity: 1; pointer-events: auto; }
+  .player.show.idle { opacity: 0; }
+  .dots { display: flex; gap: 8px; align-items: center; }
+  .dots span { width: 6px; height: 6px; border-radius: 99px; background: rgba(255,255,255,.2); cursor: pointer; transition: all .35s var(--ease); }
+  .dots span.done { background: rgba(255,255,255,.55); }
+  .dots span.on { background: var(--ink); width: 20px; }
+  .ctrls { display: flex; gap: 4px; align-items: center; }
+  .ctrls button { width: 34px; height: 34px; border-radius: 50%; border: 0; background: none; color: var(--dim);
+    display: grid; place-items: center; cursor: pointer; font-size: 11px; font-weight: 600; letter-spacing: .04em; transition: all .2s; }
+  .ctrls button:hover { color: var(--ink); background: rgba(255,255,255,.06); }
+  .ctrls button.on { color: var(--ink); }
+  .ctrls .sep { width: 1px; height: 16px; background: var(--hair); margin: 0 6px; }
+
+  /* click-to-ask popover + toast */
+  .ask { position: fixed; z-index: 8; display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 6px 0 16px;
+    border-radius: 99px; background: rgba(22,22,26,.86); border: 1px solid rgba(255,255,255,.12);
+    backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    opacity: 0; transform: translateY(6px) scale(.98); transition: all .22s var(--ease); pointer-events: none; }
+  .ask.show { opacity: 1; transform: none; pointer-events: auto; }
+  .ask .lbl2 { color: var(--coral); font-weight: 500; font-size: 13px; white-space: nowrap; }
+  .ask .sep2 { color: var(--dim); }
+  .ask input { font-size: 13px; width: 190px; }
+  .toast { position: fixed; top: 68px; left: 50%; z-index: 9; transform: translate(-50%, -8px); opacity: 0;
+    padding: 9px 16px; border-radius: 99px; background: rgba(22,22,26,.9); border: 1px solid var(--hair);
+    font-size: 13px; color: var(--ink); transition: all .3s var(--ease); pointer-events: none; white-space: nowrap; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  @media (max-width: 640px) {
+    .title, kbd { display: none; }
+    .ask input { width: 120px; }
+    .chips button:nth-child(3) { display: none; }
+    .toast { white-space: normal; width: 90vw; text-align: center; }
+  }
+</style>
+</head>
+<body>
+
+<svg id="board" aria-label="Interactive whiteboard">
+  <defs>
+    <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="14" cy="14" r=".9" fill="rgba(255,255,255,.075)"/>
+    </pattern>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="4" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect x="-8000" y="-8000" width="16000" height="16000" fill="url(#grid)"/>
+
+  <!-- hero: circle → wave -->
+  <g id="hero">
+    <line id="hAxis" class="faint" stroke-width="1"/>
+    <circle id="hCircle" class="ink" fill="none" stroke-width="1.5" stroke-linecap="round"/>
+    <circle id="hCenter" class="f-ink" r="3"/>
+    <circle id="hDisc" class="grab"/>
+    <g id="hDyn" opacity="0">
+      <path id="hArc" class="coral" fill="none" stroke-width="1.4" opacity=".75"/>
+      <line id="hRadius" class="iris" stroke-width="1.5" opacity=".75"/>
+      <line id="hDrop" class="coral" stroke-width="2"/>
+      <line id="hLink" stroke="rgba(237,237,239,.32)" stroke-width="1" stroke-dasharray="3 6"/>
+      <path id="hWave" class="iris" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <line id="hMark" class="coral" stroke-width="2"/>
+      <circle id="hHead" class="f-iris" r="5" filter="url(#glow)"/>
+      <circle id="hRing" fill="none" stroke="#EDEDEF" stroke-width="1"/>
+      <circle id="hPoint" class="f-ink" r="5.5" filter="url(#glow)"/>
+      <circle id="hGrab" class="grab" r="26"/>
+    </g>
+    <text id="hHint" class="hint" text-anchor="middle" opacity="0">drag the white point</text>
+  </g>
+
+  <!-- sample lesson: derivative of sin -->
+  <g id="lesson">
+    <g class="obj" id="lAxes">
+      <line id="lx" class="faint" stroke-width="1.2"/>
+      <line id="ly" class="faint" stroke-width="1.2"/>
+    </g>
+    <g class="obj" id="lTicks" opacity="0">
+      <line x1="0" y1="-4" x2="0" y2="4" class="faint"/><line x1="300" y1="-4" x2="300" y2="4" class="faint"/>
+      <line x1="-304" y1="-95" x2="-296" y2="-95" class="faint"/><line x1="-304" y1="95" x2="-296" y2="95" class="faint"/>
+      <text class="tick" x="0" y="24" text-anchor="middle">π</text>
+      <text class="tick" x="300" y="24" text-anchor="middle">2π</text>
+      <text class="tick" x="-312" y="-90" text-anchor="end">1</text>
+      <text class="tick" x="-312" y="100" text-anchor="end">−1</text>
+    </g>
+    <path id="lSin" class="obj iris" fill="none" stroke-width="2.4" stroke-linecap="round"/>
+    <text id="lSinLbl" class="obj lbl f-iris" opacity="0">sin x</text>
+    <path id="lCos" class="obj mint" fill="none" stroke-width="2.4" stroke-linecap="round"/>
+    <text id="lCosLbl" class="obj lbl f-mint" opacity="0">cos x</text>
+    <g id="lTan" class="obj" opacity="0">
+      <line id="lLink" class="mint" stroke-width="1" stroke-dasharray="3 5"/>
+      <line id="lTanLine" class="coral" stroke-width="2" stroke-linecap="round"/>
+      <circle id="lCosPt" class="f-mint" r="4.5" filter="url(#glow)"/>
+      <circle id="lPt" class="f-ink" r="4.5" filter="url(#glow)"/>
+      <text id="lSlope" class="num f-coral"></text>
+    </g>
+    <path id="hitSin" class="hit"/><path id="hitCos" class="hit"/><line id="hitTan" class="hit"/>
+  </g>
+</svg>
+<div class="vignette"></div>
+
+<header>
+  <button class="logo" id="logo" aria-label="Home"><i></i>Whiteboard</button>
+  <div class="title" id="title"><b>Why is the derivative of sin x equal to cos x?</b><span class="tag">sample lesson</span></div>
+  <div class="right"><button id="motionBtn" class="motion" hidden>Play intro</button><kbd>⌘K</kbd><a href="#" onclick="return false">Sign in</a></div>
+</header>
+
+<div class="caption" id="heroCap">
+  <div class="serif" id="heroText"></div>
+  <div class="readout" id="readout" style="opacity:0"></div>
+</div>
+<div class="caption" id="lessonCap" style="opacity:0"><div class="serif sm" id="lessonText"></div></div>
+
+<div class="player" id="player">
+  <div class="dots" id="dots"></div>
+  <div class="ctrls">
+    <button id="prev" aria-label="Previous step"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M4.5 3.5v9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M13 3.6 6.6 8l6.4 4.4z" fill="currentColor"/></svg></button>
+    <button id="play" aria-label="Play or pause"></button>
+    <button id="next" aria-label="Next step"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M11.5 3.5v9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M3 3.6 9.4 8 3 12.4z" fill="currentColor"/></svg></button>
+    <span class="sep"></span>
+    <button id="cc" class="on" aria-label="Captions">CC</button>
+    <button id="voice" aria-label="Voice narration"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M2.5 6h2.4L8.8 3v10L4.9 10H2.5z" fill="currentColor"/><path d="M11.3 5.4a3.6 3.6 0 0 1 0 5.2" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg></button>
+  </div>
+</div>
+
+<div class="dock" id="dock">
+  <form class="bar" id="bar">
+    <input id="q" autocomplete="off" spellcheck="false" placeholder="What do you want to understand?" aria-label="Ask a question">
+    <button class="send" aria-label="Ask"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M8 13V3.5M3.8 7.4 8 3.2l4.2 4.2" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  </form>
+  <div class="chips" id="chips">
+    <button type="button">What is a derivative?</button>
+    <button type="button">Why is the sky blue?</button>
+    <button type="button">How do waves add up?</button>
+  </div>
+</div>
+
+<form class="ask" id="ask">
+  <span class="lbl2" id="askLbl"></span><span class="sep2">·</span>
+  <input id="askInput" autocomplete="off" placeholder="Ask about this…" aria-label="Ask about the selected object">
+  <button class="send sm" aria-label="Ask"><svg width="14" height="14" viewBox="0 0 16 16"><path d="M8 13V3.5M3.8 7.4 8 3.2l4.2 4.2" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+</form>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  const TAU = Math.PI * 2;
+  // honors the OS "reduce motion" setting; add ?motion to the URL to force the full animation
+  const RM = matchMedia('(prefers-reduced-motion: reduce)').matches && !/[?&]motion\b/.test(location.search);
+  const clamp01 = t => Math.max(0, Math.min(1, t));
+  const easeOut = t => 1 - Math.pow(1 - clamp01(t), 3);
+  const easeInOut = t => { t = clamp01(t); return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
+  const fmt = v => (v < -0.005 ? '−' : '') + Math.abs(v).toFixed(2);
+  const attr = (el, o) => { for (const k in o) el.setAttribute(k, o[k]); };
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const hasVoice = 'speechSynthesis' in window;
+  const hush = () => hasVoice && speechSynthesis.cancel();
+
+  const svg = $('#board'), hero = $('#hero'), lesson = $('#lesson');
+  const input = $('#q'), bar = $('#bar'), dock = $('#dock'), chips = $('#chips');
+  const heroCap = $('#heroCap'), heroText = $('#heroText'), readout = $('#readout');
+  const lessonCap = $('#lessonCap'), lessonText = $('#lessonText');
+  const player = $('#player'), dotsEl = $('#dots'), titleEl = $('#title');
+  const ask = $('#ask'), askLbl = $('#askLbl'), askInput = $('#askInput'), toastEl = $('#toast');
+  const ICON = {
+    play: '<svg width="16" height="16" viewBox="0 0 16 16"><path d="M5 3.2v9.6L13 8z" fill="currentColor"/></svg>',
+    pause: '<svg width="16" height="16" viewBox="0 0 16 16"><rect x="4" y="3" width="2.6" height="10" rx="1" fill="currentColor"/><rect x="9.4" y="3" width="2.6" height="10" rx="1" fill="currentColor"/></svg>'
+  };
+
+  /* ---------- camera: the board is infinite; the viewBox is the camera ---------- */
+  let W, H, hs, ls, LX, LY, mode = 'hero', pan = null;
+  const cam = { x: 0, y: 0 };
+  const heroCam = () => ({ x: -W / 2, y: -H * 0.36 });
+  const lessonCam = () => ({ x: LX - W / 2, y: LY - H * 0.36 });
+  const applyCam = () => svg.setAttribute('viewBox', `${cam.x} ${cam.y} ${W} ${H}`);
+  function layout() {
+    W = innerWidth; H = innerHeight;
+    hs = Math.max(.3, Math.min(1, (W - 40) / 840, (H * 0.36 - 56) / 100));
+    ls = Math.max(.3, Math.min(1, (W - 40) / 700, (H * 0.36 - 56) / 135));
+    LX = Math.max(1500, W); LY = Math.max(1000, H);
+    hero.setAttribute('transform', `scale(${hs})`);
+    lesson.setAttribute('transform', `translate(${LX} ${LY}) scale(${ls})`);
+    if (!pan) Object.assign(cam, mode === 'hero' ? heroCam() : lessonCam());
+    applyCam();
+    heroCap.style.top = (H * 0.36 + 164 * hs + 24) + 'px';
+    lessonCap.style.top = (H * 0.36 + 132 * ls + 34) + 'px';
+  }
+  const panTo = (to, dur = 1150) => { pan = { from: { ...cam }, to, start: performance.now(), dur: RM ? 1 : dur }; };
+
+  /* ---------- hero: a circle, seen from the side, is a wave ---------- */
+  const R = 100, GAP = 70, WL = 520, CX = -295, X0 = CX + R + GAP, K = 2.5 * Math.PI / WL;
+  const g = id => document.getElementById(id);
+  const [hAxis, hCircle, hCenter, hDisc, hDyn, hArc, hRadius, hDrop, hLink, hWave, hMark, hHead, hRing, hPoint, hGrab, hHint] =
+    ['hAxis','hCircle','hCenter','hDisc','hDyn','hArc','hRadius','hDrop','hLink','hWave','hMark','hHead','hRing','hPoint','hGrab','hHint'].map(g);
+  const AXL = (X0 + WL + 14) - (CX - R - 24), CIRC = TAU * R;
+  attr(hAxis, { x1: CX - R - 24, y1: 0, x2: X0 + WL + 14, y2: 0 });
+  attr(hCircle, { cx: CX, cy: 0, r: R }); attr(hCenter, { cx: CX, cy: 0 }); attr(hDisc, { cx: CX, cy: 0, r: R + 24 });
+  attr(hHint, { x: CX, y: R + 38 });
+  hAxis.style.strokeDasharray = AXL; hCircle.style.strokeDasharray = CIRC;
+  const CAPTION = 'Every wave is a circle, seen from the side.';
+  const t0 = performance.now();
+  let theta = RM ? 0.9 : 0, acc = RM ? K * WL : 0, dragging = false, dragged = false, resumeAt = 0, dockShown = false;
+
+  function heroFrame(now, dt) {
+    const t = RM ? 1e6 : now - t0;
+    hAxis.style.strokeDashoffset = AXL * (1 - easeOut((t - 400) / 900));
+    hCircle.style.strokeDashoffset = CIRC * (1 - easeInOut((t - 500) / 850));
+    hCenter.setAttribute('opacity', t < 1350 ? clamp01((t - 150) / 300) * (0.55 + 0.45 * Math.sin(t / 160)) : 0.45);
+    hDyn.setAttribute('opacity', clamp01((t - 1300) / 400));
+    if (!RM && !dragging && t > 1300 && now > resumeAt) {
+      const s = (t - 1300) / 1000, w = 1.1 + 1.6 * Math.pow(Math.max(0, 1 - s / 4), 2);
+      theta += w * dt / 1000; acc += w * dt / 1000;
+    }
+    const len = Math.min(WL, acc / K);
+    const px = CX + R * Math.cos(theta), py = -R * Math.sin(theta);
+    attr(hRadius, { x1: CX, y1: 0, x2: px, y2: py });
+    attr(hDrop, { x1: px, y1: py, x2: px, y2: 0 });
+    attr(hLink, { x1: px, y1: py, x2: X0, y2: py });
+    attr(hMark, { x1: X0, y1: 0, x2: X0, y2: py });
+    attr(hHead, { cx: X0, cy: py });
+    for (const el of [hPoint, hGrab, hRing]) attr(el, { cx: px, cy: py });
+    let d = `M${X0} ${py.toFixed(1)}`;
+    for (let s = 4; s <= len; s += 4) d += `L${X0 + s} ${(-R * Math.sin(theta - K * s)).toFixed(1)}`;
+    hWave.setAttribute('d', d);
+    const a = ((theta % TAU) + TAU) % TAU, ar = 26;
+    hArc.setAttribute('d', `M${CX + ar} 0A${ar} ${ar} 0 ${a > Math.PI ? 1 : 0} 0 ${(CX + ar * Math.cos(a)).toFixed(1)} ${(-ar * Math.sin(a)).toFixed(1)}`);
+    const ringOn = !dragged && t > 3800, ph = (now % 1800) / 1800;
+    attr(hRing, { r: 7 + 18 * ph, opacity: ringOn ? 0.5 * (1 - ph) : 0 });
+    hHint.setAttribute('opacity', dragged ? 0 : clamp01((t - 3800) / 500) * 0.9);
+    const n = Math.max(0, Math.min(CAPTION.length, Math.floor((t - 2600) / 32)));
+    if (heroText.textContent.length !== n) heroText.textContent = CAPTION.slice(0, n);
+    readout.style.opacity = clamp01((t - 2600 - CAPTION.length * 32) / 500);
+    readout.textContent = `θ = ${a.toFixed(2)} rad    ·    sin θ = ${fmt(Math.sin(a))}`;
+    if (!dockShown && t > 2900) { dockShown = true; dock.classList.add('show'); typeLoop(); }
+  }
+
+  function grab(e) {
+    if (mode !== 'hero') return;
+    dragging = dragged = true; acc = Math.max(acc, K * WL);
+    e.target.setPointerCapture(e.pointerId); svg.classList.add('grabbing'); follow(e);
+  }
+  function follow(e) {
+    if (!dragging) return;
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(hero.getScreenCTM().inverse());
+    let diff = Math.atan2(-p.y, p.x - CX) - (((theta % TAU) + TAU) % TAU);
+    diff = (((diff + Math.PI) % TAU) + TAU) % TAU - Math.PI;
+    theta += diff;
+  }
+  function drop() { if (!dragging) return; dragging = false; resumeAt = performance.now() + 700; svg.classList.remove('grabbing'); }
+  for (const el of [hGrab, hDisc]) {
+    el.addEventListener('pointerdown', grab); el.addEventListener('pointermove', follow);
+    el.addEventListener('pointerup', drop); el.addEventListener('pointercancel', drop);
+  }
+
+  /* ---------- sample lesson (in the real product this JSON comes from Claude) ---------- */
+  const PX = x => -300 + x * 600 / TAU, PY = y => -95 * y;
+  const [lx, ly, lTicks, lSin, lSinLbl, lCos, lCosLbl, lTan, lTanLine, lPt, lSlope, lLink, lCosPt, hitSin, hitTan, hitCos] =
+    ['lx','ly','lTicks','lSin','lSinLbl','lCos','lCosLbl','lTan','lTanLine','lPt','lSlope','lLink','lCosPt','hitSin','hitTan','hitCos'].map(g);
+  attr(lx, { x1: PX(0) - 12, y1: 0, x2: PX(TAU) + 18, y2: 0 });
+  attr(ly, { x1: PX(0), y1: 128, x2: PX(0), y2: -128 });
+  const LXL = PX(TAU) + 30 - PX(0), LYL = 256;
+  lx.style.strokeDasharray = LXL; ly.style.strokeDasharray = LYL;
+  let sd = '';
+  for (let i = 0; i <= 300; i++) { const x = TAU * i / 300; sd += (i ? 'L' : 'M') + PX(x).toFixed(1) + ' ' + PY(Math.sin(x)).toFixed(1); }
+  lSin.setAttribute('d', sd); hitSin.setAttribute('d', sd);
+  const SINL = lSin.getTotalLength(); lSin.style.strokeDasharray = SINL;
+  attr(lSinLbl, { x: PX(Math.PI / 2) + 12, y: PY(1) - 14 });
+  attr(lCosLbl, { x: PX(0) + 14, y: PY(1) - 14 });
+
+  const steps = [
+    { dur: 4800, label: 'The curve', text: 'Here is the curve sine of x — it rises, falls, and comes back around.' },
+    { dur: 6800, label: 'The slope', text: 'Now watch the slope as a tangent line slides along it. At every peak, the line lies perfectly flat.' },
+    { dur: 8400, label: 'Cosine appears', text: 'Plot that slope at every point, and the trail it leaves behind is a new curve: cosine.' }
+  ];
+  let st = 0, tt = 0, playing = false, ended = false, words = [], lit = -1, voice = false, wasPlaying = false, askTarget = '';
+
+  function renderLesson() {
+    const t = tt, dur = steps[st].dur;
+    const ax = st === 0 ? easeOut(t / 800) : 1;
+    lx.style.strokeDashoffset = LXL * (1 - ax); ly.style.strokeDashoffset = LYL * (1 - ax);
+    lTicks.setAttribute('opacity', ax);
+    lSin.style.strokeDashoffset = SINL * (1 - (st === 0 ? easeInOut((t - 450) / 1900) : 1));
+    lSinLbl.setAttribute('opacity', st === 0 ? clamp01((t - 2100) / 400) : 1);
+    let x0 = null;
+    if (st === 1) x0 = 0.35 + (TAU - 0.7) * easeInOut((t - 700) / (dur - 1700));
+    if (st === 2) x0 = 0.02 + (TAU - 0.04) * easeInOut((t - 500) / (dur - 2200));
+    lTan.setAttribute('opacity', x0 === null ? 0 : st === 1 ? clamp01((t - 150) / 450) : 1);
+    hitTan.style.display = x0 === null ? 'none' : '';
+    if (x0 !== null) {
+      const sx = PX(x0), sy = PY(Math.sin(x0)), m = Math.cos(x0);
+      const k = -95 * m / (600 / TAU), n = Math.hypot(1, k), hl = 82;
+      const tl = { x1: sx - hl / n, y1: sy - hl * k / n, x2: sx + hl / n, y2: sy + hl * k / n };
+      attr(lTanLine, tl); attr(hitTan, tl); attr(lPt, { cx: sx, cy: sy });
+      const right = sx < 200, below = (m > 0) === right; // put the label on the side the tangent isn't
+      attr(lSlope, { x: sx + (right ? 14 : -14), y: sy + (below ? 24 : -14), 'text-anchor': right ? 'start' : 'end' });
+      lSlope.textContent = `slope ${fmt(m)}`;
+      const on2 = st === 2 ? 1 : 0;
+      attr(lLink, { x1: sx, y1: sy, x2: sx, y2: PY(m), opacity: on2 * 0.7 });
+      attr(lCosPt, { cx: sx, cy: PY(m), opacity: on2 });
+    }
+    if (st === 2) {
+      let cd = ''; const N = Math.max(1, Math.round(x0 / (TAU / 300)));
+      for (let i = 0; i <= N; i++) { const x = x0 * i / N; cd += (i ? 'L' : 'M') + PX(x).toFixed(1) + ' ' + PY(Math.cos(x)).toFixed(1); }
+      lCos.setAttribute('d', cd); hitCos.setAttribute('d', cd);
+      lCosLbl.setAttribute('opacity', clamp01((t - (dur - 1500)) / 500));
+    } else { lCos.setAttribute('d', ''); hitCos.setAttribute('d', ''); lCosLbl.setAttribute('opacity', 0); }
+    const nl = Math.ceil(clamp01((t - 150) / (dur * 0.8)) * words.length);
+    if (nl !== lit) { lit = nl; words.forEach((w, i) => w.classList.toggle('lit', i < nl)); }
+  }
+
+  function tick(dt) {
+    if (!playing) return;
+    tt += dt;
+    if (tt >= steps[st].dur) {
+      if (st < steps.length - 1) goStep(st + 1);
+      else { tt = steps[st].dur; playing = false; ended = true; updPlay(); }
+    }
+  }
+  function goStep(i) {
+    st = Math.max(0, Math.min(steps.length - 1, i)); tt = 0; ended = false; lit = -1;
+    lessonText.innerHTML = '';
+    words = steps[st].text.split(' ').map((w, j) => {
+      const s = document.createElement('span'); s.className = 'w'; s.textContent = (j ? ' ' : '') + w;
+      lessonText.appendChild(s); return s;
+    });
+    [...dotsEl.children].forEach((d, j) => { d.className = j < st ? 'done' : j === st ? 'on' : ''; });
+    speak();
+  }
+  function speak() {
+    hush();
+    if (hasVoice && voice && playing) { const u = new SpeechSynthesisUtterance(steps[st].text); u.rate = 1.03; speechSynthesis.speak(u); }
+  }
+  const updPlay = () => { $('#play').innerHTML = playing ? ICON.pause : ICON.play; };
+  function togglePlay() {
+    if (ended) { playing = true; goStep(0); } else { playing = !playing; if (!playing) hush(); }
+    updPlay(); wake();
+  }
+  const prev = () => goStep(tt > 1500 ? st : st - 1);
+  const next = () => { if (st < steps.length - 1) goStep(st + 1); };
+  steps.forEach((s, j) => {
+    const d = document.createElement('span'); d.title = `Step ${j + 1} · ${s.label}`;
+    d.onclick = () => { playing = true; goStep(j); updPlay(); };
+    dotsEl.appendChild(d);
+  });
+
+  /* ---------- modes ---------- */
+  function startLesson() {
+    if (mode === 'lesson') { toast('In the full product, follow-ups draw right here, on the same board.'); input.value = ''; return; }
+    mode = 'lesson'; input.value = ''; input.blur();
+    bar.classList.add('busy'); heroCap.style.opacity = 0; chips.classList.add('gone');
+    setTimeout(() => panTo(lessonCam()), 200);
+    setTimeout(() => {
+      bar.classList.remove('busy');
+      titleEl.classList.add('show'); player.classList.add('show'); lessonCap.style.opacity = 1;
+      input.placeholder = 'Ask a follow-up, or click anything on the board…';
+      playing = true; goStep(0); updPlay(); wake();
+    }, 1450);
+  }
+  function goHome() {
+    if (mode === 'hero') return;
+    mode = 'hero'; playing = false; hush(); closeAsk(true);
+    titleEl.classList.remove('show'); player.classList.remove('show'); lessonCap.style.opacity = 0;
+    input.placeholder = 'What do you want to understand?';
+    panTo(heroCam());
+    setTimeout(() => { heroCap.style.opacity = 1; chips.classList.remove('gone'); }, 700);
+  }
+
+  /* ---------- click-to-ask ---------- */
+  const PICK = { hitSin: ['lSin', 'sine curve'], hitTan: ['lTan', 'tangent line'], hitCos: ['lCos', 'cosine curve'] };
+  for (const id in PICK) g(id).addEventListener('pointerdown', e => { e.stopPropagation(); openAsk(...PICK[id], e.clientX, e.clientY); });
+  function openAsk(target, label, x, y) {
+    if (mode !== 'lesson') return;
+    if (!ask.classList.contains('show')) wasPlaying = playing;
+    playing = false; updPlay(); hush();
+    lesson.querySelectorAll('.sel').forEach(n => n.classList.remove('sel'));
+    g(target).classList.add('sel'); lesson.classList.add('dim');
+    askTarget = label; askLbl.textContent = label; askInput.value = '';
+    ask.style.left = Math.max(16, Math.min(x + 16, W - ask.offsetWidth - 16)) + 'px';
+    ask.style.top = Math.max(72, Math.min(y - 66, H - 220)) + 'px';
+    ask.classList.add('show'); setTimeout(() => askInput.focus(), 60);
+  }
+  function closeAsk(noResume) {
+    if (!ask.classList.contains('show')) return;
+    ask.classList.remove('show'); lesson.classList.remove('dim');
+    lesson.querySelectorAll('.sel').forEach(n => n.classList.remove('sel'));
+    askInput.blur();
+    if (wasPlaying && !noResume) { playing = true; updPlay(); }
+  }
+  svg.addEventListener('pointerdown', () => closeAsk());
+  ask.addEventListener('submit', e => { e.preventDefault(); toast(`In the full product, the answer draws right here, beside the ${askTarget}.`); closeAsk(); });
+
+  /* ---------- chrome ---------- */
+  function toast(msg) {
+    toastEl.textContent = msg; toastEl.classList.add('show');
+    clearTimeout(toastEl._t); toastEl._t = setTimeout(() => toastEl.classList.remove('show'), 2800);
+  }
+  let idleT;
+  function wake() {
+    player.classList.remove('idle'); clearTimeout(idleT);
+    idleT = setTimeout(() => { if (mode === 'lesson' && playing) player.classList.add('idle'); }, 2400);
+  }
+  addEventListener('pointermove', wake);
+
+  const EXAMPLES = ['What do you want to understand?', 'Why is the sky blue?', 'What is a derivative, really?', 'How does a Fourier transform work?', 'Why does ice float?'];
+  async function typeLoop() {
+    if (RM) return;
+    let i = 0;
+    for (;;) {
+      await wait(2600);
+      const cur = EXAMPLES[i]; i = (i + 1) % EXAMPLES.length; const nxt = EXAMPLES[i];
+      for (let k = cur.length; k >= 0; k--) { if (mode === 'hero') input.placeholder = cur.slice(0, k); await wait(12); }
+      for (let k = 1; k <= nxt.length; k++) { if (mode === 'hero') input.placeholder = nxt.slice(0, k); await wait(36); }
+    }
+  }
+
+  bar.addEventListener('submit', e => { e.preventDefault(); startLesson(); });
+  chips.querySelectorAll('button').forEach(b => b.addEventListener('click', startLesson));
+  $('#logo').addEventListener('click', goHome);
+  $('#play').addEventListener('click', togglePlay);
+  $('#prev').addEventListener('click', prev);
+  $('#next').addEventListener('click', next);
+  $('#cc').addEventListener('click', e => { lessonCap.classList.toggle('off'); e.currentTarget.classList.toggle('on'); });
+  if (RM) { const b = $('#motionBtn'); b.hidden = false; b.onclick = () => { location.search = '?motion'; }; }
+  if (!hasVoice) $('#voice').remove();
+  else $('#voice').addEventListener('click', e => { voice = !voice; e.currentTarget.classList.toggle('on', voice); voice ? speak() : hush(); });
+  document.querySelectorAll('button').forEach(b => b.addEventListener('mousedown', e => e.preventDefault())); // keep focus off buttons
+
+  addEventListener('keydown', e => {
+    wake();
+    const typing = e.target === input || e.target === askInput;
+    if ((e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !typing)) { e.preventDefault(); input.focus(); return; }
+    if (e.key === 'Escape') { closeAsk(); input.blur(); return; }
+    if (typing || mode !== 'lesson') return;
+    if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+    else if (e.key === 'ArrowRight') next();
+    else if (e.key === 'ArrowLeft') prev();
+  });
+
+  /* ---------- loop ---------- */
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(48, now - last); last = now;
+    if (pan) {
+      const p = easeInOut((now - pan.start) / pan.dur);
+      cam.x = pan.from.x + (pan.to.x - pan.from.x) * p; cam.y = pan.from.y + (pan.to.y - pan.from.y) * p;
+      applyCam(); if (p >= 1) pan = null;
+    }
+    heroFrame(now, dt); tick(dt); renderLesson();
+    requestAnimationFrame(frame);
+  }
+  layout(); addEventListener('resize', layout); updPlay();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+# local data: student accounts, sign-in sessions, cached AI answers
+server/*.db
+server/*.db-shm
+server/*.db-wal
+# real keys live only in .env (see server/.env.example)
+.env
+server/.env
+node_modules/
+*.log
+.impeccable/hook.cache.json
